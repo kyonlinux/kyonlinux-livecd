@@ -142,12 +142,13 @@ xorg-xwayland
 # ── Artix/Dinit init system packages ──────────────────────────────────────
 # dinit (from Artix system repo) provides the base init system
 # elogind + dbus are Artix replacements for systemd-logind
-# calamares is in Artix world repo (no need for endeavouros)
+# cachyos-calamares provides `calamares` and ships the netinstall module
+# required by kyon-calamares-configs/settings.conf (nyarch-repo calamares 3.4.0-2 does not).
 # sshd dinit service file is in our airootfs overlay (/etc/dinit.d/sshd)
 dinit
 elogind
 dbus
-calamares
+cachyos-calamares
 artix-archlinux-support
 
 # ── Dinit service packages (-dinit variants) ──────────────────────────────

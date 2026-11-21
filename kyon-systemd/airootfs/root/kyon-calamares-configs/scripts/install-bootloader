@@ -81,7 +81,13 @@ ensure_tools() {
 log "install-bootloader: start"
 
 choice="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"
-[ -n "$choice" ] || fail "no bootloader was selected (packagechooser_bootloader empty)"
+# With the non-interactive settings.conf there is no bootloader chooser page,
+# so ${gs[packagechooser_bootloader]} expands to an empty string. Default to
+# limine instead of aborting the whole installation.
+if [ -z "$choice" ]; then
+    warn "no bootloader selected (no chooser page); defaulting to limine"
+    choice="limine"
+fi
 log "install-bootloader: choice=${choice}"
 
 if [ -d /sys/firmware/efi ]; then FW=efi; else FW=bios; fi

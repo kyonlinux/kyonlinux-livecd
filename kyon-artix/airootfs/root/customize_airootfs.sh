@@ -35,15 +35,14 @@ for svc in networkmanager sddm bluetoothd cupsd avahi-daemon sshd; do
 done
 
 # ── Calamares modules ────────────────────────────────────────────────────
-# Artix's stock calamares build already ships the modules this settings.conf
-# needs (shellprocess, partition, unpackfs, users, umount, packages, welcome,
-# summary, initcpiocfg, localecfg). No EndeavourOS full-module overlay is
-# used here, unlike the systemd build.
-
-# Artix's stock calamares build ships these modules. Unlike the EndeavourOS
-# build, it does NOT ship services-systemd (we use shellprocess@dinit instead),
-# so it is intentionally not part of this list.
-for m in shellprocess partition unpackfs users umount packages welcome summary initcpiocfg localecfg; do
+# The ISO installs cachyos-calamares (provides `calamares`), which ships all
+# the modules this settings.conf needs, including netinstall. The plain
+# nyarch-repo `calamares` 3.4.0-2 does NOT ship netinstall, so it cannot be
+# used with this settings.conf.
+#
+# cachyos-calamares does NOT ship services-systemd (we use shellprocess@dinit
+# instead), so it is intentionally not part of this list.
+for m in shellprocess partition unpackfs users umount packages welcome summary initcpiocfg localecfg netinstall; do
   [ -d "/usr/lib/calamares/modules/$m" ] || {
     echo "FATAL: calamares module '$m' missing after full-module install" >&2
     exit 1
