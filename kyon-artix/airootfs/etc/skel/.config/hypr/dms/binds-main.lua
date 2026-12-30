@@ -1,7 +1,7 @@
 -- DMS default keybinds (Hyprland 0.55+ Lua)
 
 -- === Application Launchers ===
-hl.bind("SUPER + Return", hl.dsp.exec_cmd("kitty"))
+hl.bind("SUPER + Return", hl.dsp.exec_cmd("foot"))
 hl.bind("SUPER + K", hl.dsp.exec_cmd("vscodium"))
 hl.bind("SUPER + space", hl.dsp.exec_cmd("dms ipc call spotlight toggle"))
 hl.bind("ALT + space", hl.dsp.exec_cmd("dms ipc call spotlight-bar toggle"))
@@ -193,7 +193,8 @@ hl.bind("SUPER + SHIFT + minus", hl.dsp.window.resize({ x = 0, y = -100, relativ
 hl.bind("SUPER + SHIFT + equal", hl.dsp.window.resize({ x = 0, y = 100, relative = true }), { repeating = true })
 
 -- === Screenshots ===
-hl.bind("Print", hl.dsp.exec_cmd("dms screenshot"))
+hl.bind("SUPER + S", hl.dsp.exec_cmd("noctalia msg screenshot-region"))
+hl.bind("SUPER + SHIFT + S", hl.dsp.exec_cmd("noctalia msg screenshot-region"))
 hl.bind("CTRL + Print", hl.dsp.exec_cmd("dms screenshot full"))
 hl.bind("ALT + Print", hl.dsp.exec_cmd("dms screenshot window"))
 

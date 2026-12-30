@@ -14,6 +14,10 @@
 # If you used dd, make sure you wrote the whole device (not a partition) and
 # ran sync afterwards; if the device is too small for the ISO, the end of the
 # squashfs may be missing and no amount of searching will help.
+#
+# NOTE: keep the `-print -quit` form instead of `find ... | head -1`. With
+# `set -o pipefail`, head exits early and find dies from SIGPIPE, which made
+# this whole script abort with no useful output.
 
 set -euo pipefail
 
@@ -47,7 +51,7 @@ find_sfs() {
     for dir in /run/archiso/bootmnt /run/miso /run/media /mnt /media /run/archiso; do
         [ -d "$dir" ] || continue
         for base in "${possible_sfs_basenames[@]}"; do
-            found=$(find "$dir" -maxdepth 6 -name "$base" -type f 2>/dev/null | head -1)
+            found="$(find "$dir" -maxdepth 6 -name "$base" -type f -print -quit 2>/dev/null)" || true
             [ -n "$found" ] && { echo "$found"; return 0; }
         done
     done
@@ -60,15 +64,15 @@ find_sfs() {
         esac
         [ -d "$mountpoint" ] || continue
         for base in "${possible_sfs_basenames[@]}"; do
-            found=$(find "$mountpoint" -maxdepth 6 -name "$base" -type f 2>/dev/null | head -1)
+            found="$(find "$mountpoint" -maxdepth 6 -name "$base" -type f -print -quit 2>/dev/null)" || true
             [ -n "$found" ] && { echo "$found"; return 0; }
         done
     done < /proc/mounts
 
     # (c) Broad search from / (skipping virtual filesystems).
     for base in "${possible_sfs_basenames[@]}"; do
-        found=$(find / -path /proc -prune -o -path /sys -prune -o -path /dev -prune \
-            -o -name "$base" -type f -print 2>/dev/null | head -1)
+        found="$(find / -path /proc -prune -o -path /sys -prune -o -path /dev -prune \
+            -o -name "$base" -type f -print -quit 2>/dev/null)" || true
         [ -n "$found" ] && { echo "$found"; return 0; }
     done
 
@@ -77,18 +81,18 @@ find_sfs() {
     #     helps when the ISO was loopbooted (Ventoy) and the squashfs is under
     #     the mounted ISO's arch/ tree rather than the default bootmnt path.
     if [ -z "${SFS_FOUND:-}" ]; then
-        local vmlinux=""
-        vmlinux=$(find /run/archiso /run/miso /run/media /mnt /media /run/archiso \
-            -maxdepth 8 -name vmlinuz-linux -type f 2>/dev/null | head -1) || true
+        local vmlinux="" tree
+        vmlinux="$(find /run/archiso /run/miso /run/media /mnt /media \
+            -maxdepth 8 -name vmlinuz-linux -type f -print -quit 2>/dev/null)" || true
         if [ -n "$vmlinux" ]; then
-            local tree="$(dirname "$vmlinux")"
+            tree="$(dirname "$vmlinux")"
             # vmlinuz-linux is usually at <archisobasedir>/boot/<arch>/vmlinuz-linux
             # while airootfs.sfs is at <archisobasedir>/<arch>/airootfs.sfs.
             # Walk up until we find a directory that contains arch/<arch>/airootfs.sfs
             # or arch/<arch>/filesystem.squashfs nearby.
             while [ "$tree" != "/" ] && [ "$tree" != "$tree/.." ]; do
                 for base in "${possible_sfs_basenames[@]}"; do
-                    found=$(find "$tree" -maxdepth 4 -name "$base" -type f 2>/dev/null | head -1)
+                    found="$(find "$tree" -maxdepth 4 -name "$base" -type f -print -quit 2>/dev/null)" || true
                     [ -n "$found" ] && { echo "$found"; return 0; }
                 done
                 tree="$(dirname "$tree")"
@@ -113,7 +117,7 @@ find_vmlinuz() {
         # Walk up to the ISO root (airootfs.sfs is usually at arch/x86_64/,
         # vmlinuz is at arch/boot/x86_64/ — go up a few levels).
         while [ "$search_root" != "/" ] && [ "$search_root" != "$search_root/.." ]; do
-            found=$(find "$search_root" -maxdepth 5 -name "vmlinuz-linux" -type f 2>/dev/null | head -1)
+            found="$(find "$search_root" -maxdepth 5 -name "vmlinuz-linux" -type f -print -quit 2>/dev/null)" || true
             [ -n "$found" ] && { echo "$found"; return 0; }
             search_root=$(dirname "$search_root")
         done
@@ -122,7 +126,7 @@ find_vmlinuz() {
     # Fall back to well-known mount points.
     for dir in /run/archiso/bootmnt /run/miso /run/media /mnt /media /run/archiso; do
         [ -d "$dir" ] || continue
-        found=$(find "$dir" -maxdepth 6 -name "vmlinuz-linux" -type f 2>/dev/null | head -1)
+        found="$(find "$dir" -maxdepth 6 -name "vmlinuz-linux" -type f -print -quit 2>/dev/null)" || true
         [ -n "$found" ] && { echo "$found"; return 0; }
     done
 
@@ -132,7 +136,7 @@ find_vmlinuz() {
             /proc|/sys|/dev|/run/udev|/run/lock|/tmp) continue ;;
         esac
         [ -d "$mountpoint" ] || continue
-        found=$(find "$mountpoint" -maxdepth 6 -name "vmlinuz-linux" -type f 2>/dev/null | head -1)
+        found="$(find "$mountpoint" -maxdepth 6 -name "vmlinuz-linux" -type f -print -quit 2>/dev/null)" || true
         [ -n "$found" ] && { echo "$found"; return 0; }
     done < /proc/mounts
 

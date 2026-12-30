@@ -65,6 +65,7 @@
     - kitty
     - alacritty
     - konsole
+    - foot
 
 - name: "Web Browsers"
   description: "Choose the web browsers you want installed on the system"
@@ -75,3 +76,51 @@
     - firefox
     - zen-browser-bin
     - helium-browser-bin
+
+- name: "Extra Tools"
+  description: "Extra command-line and GUI tools (neovim, playerctl, git, curl, fastfetch, discover, dolphin)"
+  hidden: false
+  selected: false
+  critical: false
+  packages:
+    - neovim
+    - playerctl
+    - git
+    - curl
+    - fastfetch
+    - discover
+    - dolphin
+
+- name: "Flatpak"
+  description: "Flatpak package manager and Flathub support"
+  hidden: false
+  selected: false
+  critical: false
+  packages:
+    - flatpak
+
+- name: "Printing (CUPS)"
+  description: "CUPS printing support and Avahi zeroconf for printer discovery"
+  hidden: false
+  selected: false
+  critical: false
+  packages:
+    - cups
+    - avahi
+
+- name: "Bluetooth"
+  description: "Bluetooth support (bluez + bluez-utils)"
+  hidden: false
+  selected: false
+  critical: false
+  packages:
+    - bluez
+    - bluez-utils
+
+- name: "Firewall (firewalld)"
+  description: "firewalld daemon for managing the system firewall"
+  hidden: false
+  selected: false
+  critical: false
+  packages:
+    - firewalld

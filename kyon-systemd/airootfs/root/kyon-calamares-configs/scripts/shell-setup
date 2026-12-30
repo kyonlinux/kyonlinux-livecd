@@ -6,6 +6,7 @@
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH}"
 
 user="$1"
+[ -n "$user" ] || exit 0
 
 # chsh ships in the "shadow" package; make sure it's actually present before
 # trying to use it.
@@ -19,13 +20,10 @@ if [ -x "/bin/zsh" ] && command -v chsh &>/dev/null; then
     chsh -s "/bin/zsh" "$user"
 fi
 
-# Install Kyon's /etc/skel/.zshrc into the new user's home so the installed
-# system gets the same zsh config the live ISO ships, regardless of what the
-# Oh My Zsh installer did with the user's ~/.zshrc.
+# Install Kyon's /etc/skel/.zshrc into the new user's home before Oh My Zsh
+# runs, so KEEP_ZSHRC preserves it instead of the framework's default.
 if [ -f "/etc/skel/.zshrc" ]; then
     install -Dm644 /etc/skel/.zshrc "/home/${user}/.zshrc"
-else
-    echo 'WARNING: /etc/skel/.zshrc missing; not copying zsh config to new user home' >&2
 fi
 
 # Install Oh My Zsh for the new user. The shipped /etc/skel/.zshrc sources
@@ -38,25 +36,38 @@ if [ -x "/bin/zsh" ] && command -v curl &>/dev/null && command -v git &>/dev/nul
         'CHSH=no RUNZSH=no KEEP_ZSHRC=yes sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"' \
         || true
 
-    # Sync the result back to /etc/skel so accounts created later get the
-    # same zsh + Oh My Zsh setup (the skel dotfiles reference it).
     if [ -d "/home/${user}/.oh-my-zsh" ]; then
         # Oh My Zsh only loads plugins from $ZSH_CUSTOM/plugins. Link the
-        # Arch-packaged ones there (the packages step installs them into
-        # /usr/share/zsh/plugins).
-        omz_plugins="/home/${user}/.oh-my-zsh/custom/plugins"
-        mkdir -p "$omz_plugins"
-        for p in zsh-autosuggestions zsh-syntax-highlighting; do
-            [ -d "/usr/share/zsh/plugins/$p" ] && ln -sfn "/usr/share/zsh/plugins/$p" "$omz_plugins/$p"
-        done
-        # fast-syntax-highlighting is not packaged in any enabled repo
-        # (renamed to zsh-fast-syntax-highlighting on AUR), so clone it the
-        # way the oh-my-zsh docs recommend. The .zshrc plugin list uses the
-        # repo dir name "fast-syntax-highlighting".
-        if [ ! -e "$omz_plugins/fast-syntax-highlighting" ]; then
-            git clone --depth 1 https://github.com/zdharma-continuum/fast-syntax-highlighting \
-                "$omz_plugins/fast-syntax-highlighting" &>/dev/null || true
+        # Arch-packaged ones and clone the unpackaged one AS THE USER, so the
+        # user's dotfiles are not left with root-owned files.
+        su -s /bin/bash "$user" -c '
+            omz_plugins="$HOME/.oh-my-zsh/custom/plugins"
+            mkdir -p "$omz_plugins"
+            for p in zsh-autosuggestions zsh-syntax-highlighting; do
+                [ -d "/usr/share/zsh/plugins/$p" ] && ln -sfn "/usr/share/zsh/plugins/$p" "$omz_plugins/$p"
+            done
+            if [ ! -e "$omz_plugins/fast-syntax-highlighting" ]; then
+                git clone --depth 1 https://github.com/zdharma-continuum/fast-syntax-highlighting \
+                    "$omz_plugins/fast-syntax-highlighting" >/dev/null 2>&1 || true
+            fi
+        ' || true
+
+        # Publish the finished setup to /etc/skel so accounts created later
+        # get the same zsh + Oh My Zsh experience. Normalize ownership back to
+        # root (the user's UID must not leak into skel) and drop .git so the
+        # ISO does not carry the framework history.
+        if [ -d "/etc/skel/.oh-my-zsh" ]; then
+            cp -a "/home/${user}/.oh-my-zsh/." /etc/skel/.oh-my-zsh/ 2>/dev/null || true
+        else
+            cp -a "/home/${user}/.oh-my-zsh" /etc/skel/.oh-my-zsh 2>/dev/null || true
         fi
+        rm -rf /etc/skel/.oh-my-zsh/.git 2>/dev/null || true
+        chown -R root:root /etc/skel/.oh-my-zsh 2>/dev/null || true
+        chmod -R u+rwX,go+rX /etc/skel/.oh-my-zsh 2>/dev/null || true
+
+        cp -a "/home/${user}/.zshrc" /etc/skel/.zshrc 2>/dev/null || true
+        chown root:root /etc/skel/.zshrc 2>/dev/null || true
+        chmod 644 /etc/skel/.zshrc 2>/dev/null || true
     fi
 fi
 

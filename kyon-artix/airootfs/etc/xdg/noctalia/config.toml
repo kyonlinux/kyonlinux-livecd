@@ -1,0 +1,138 @@
+# Kyon Linux default Noctalia look.
+#
+# System-wide default: Noctalia loads every *.toml in /etc/xdg/noctalia/ before
+# the user's ~/.config/noctalia/ files and its GUI overrides, so users can
+# still change everything in Settings.
+#
+# Bar layout and appearance come from the Kyon desktop profile:
+#   start   -> launcher / workspaces / window title (Noctalia defaults)
+#   center  -> weather, clock, media
+#   end     -> tray, notifications, clipboard, network, bluetooth, volume,
+#              brightness, battery, control-center, session
+#
+# The palette is a custom Noctalia palette (kyon-vibrant.json, shipped in
+# /etc/skel/.config/noctalia/palettes). `source = "custom"` keeps the exact
+# colors independent of the wallpaper.
+
+[audio]
+enable_overdrive = true
+
+[bar.default]
+background_opacity = 0.75
+capsule = true
+capsule_radius = 4
+center = [ "weather", "clock", "media" ]
+end = [
+    "tray",
+    "notifications",
+    "clipboard",
+    "network",
+    "bluetooth",
+    "volume",
+    "brightness",
+    "battery",
+    "control-center",
+    "session"
+]
+margin_ends = 0
+position = "top"
+radius = 0
+scale = 0.9
+thickness = 24
+
+[dock]
+background_opacity = 0.75
+
+[notification]
+background_opacity = 0.75
+
+[osd]
+background_opacity = 0.75
+
+    [osd.kinds]
+    lock_keys = false
+
+[shell]
+password_style = "random"
+polkit_agent = true
+settings_window_translucent = true
+
+    [shell.animation]
+    speed = 0.5
+
+    [shell.panel]
+    polkit_placement = "attached"
+    transparency_mode = "soft"
+
+    [shell.screenshot]
+    annotate = true
+
+[theme]
+builtin = "Noctalia"
+custom_palette = "kyon-vibrant"
+mode = "dark"
+source = "custom"
+wallpaper_scheme = "vibrant"
+
+    [theme.templates]
+    builtin_ids = [
+        "alacritty",
+        "btop",
+        "cava",
+        "emacs",
+        "foot",
+        "gtk3",
+        "gtk4",
+        "ghostty",
+        "helix",
+        "hyprland",
+        "kcolorscheme",
+        "kitty",
+        "labwc",
+        "luciole",
+        "mango",
+        "niri",
+        "qt",
+        "scroll",
+        "sway",
+        "umbriel",
+        "wezterm"
+    ]
+    community_ids = [
+        "opencode",
+        "sonora",
+        "ungoogled-chromium",
+        "zen-browser",
+        "discord",
+        "yapfast",
+        "zapfast",
+        "blender",
+        "gimp",
+        "lazyvim",
+        "libreoffice",
+        "micro",
+        "neovim",
+        "vscode",
+        "zed",
+        "fastfetch",
+        "obs",
+        "cosmic",
+        "fcitx5",
+        "thunar",
+        "konsole",
+        "rio"
+    ]
+
+# Kyon's default wallpaper. Noctalia is the wallpaper owner in the Hyprland /
+# Niri sessions; the custom palette above keeps the bar colors unchanged.
+[wallpaper]
+directory = "/usr/share/wallpapers"
+
+    [wallpaper.default]
+    path = "/usr/share/wallpapers/KyonDefault/contents/images/1920x1080.png"
+
+[widget.network]
+show_label = false
+
+[widget.tray]
+drawer = true

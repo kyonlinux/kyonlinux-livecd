@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""
+Clean Budgie's labwc template for labwc 0.20+.
+
+Budgie 10.10.2's /usr/share/budgie-desktop/labwc/rc.xml contains empty
+<action name="" command="" /> entries (and key="undefined" keybinds). The
+labwc bridge copies/merges that template into ~/.config/budgie-desktop/labwc/
+rc.xml, and labwc 0.20 then shows a red "Config errors detected" banner:
+
+    Invalid argument for action INVALID: 'command'
+
+Budgie's bridge prefers a distro-specific
+/usr/share/budgie-desktop/labwc/distro-rc.xml. Write a cleaned template there
+so both new configs and the bridge's migration path use valid keybinds.
+"""
+
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+SRC = "/usr/share/budgie-desktop/labwc/rc.xml"
+DST = "/usr/share/budgie-desktop/labwc/distro-rc.xml"
+
+
+def is_invalid(bind):
+    key = bind.get("key", "")
+    if not key or key == "undefined":
+        return True
+    actions = bind.findall("action")
+    if not actions:
+        return True
+    for action in actions:
+        name = action.get("name", "")
+        if name == "":
+            return True
+        if name == "Execute" and action.get("command", "") == "":
+            return True
+    return False
+
+
+def main():
+    if not os.path.isfile(SRC):
+        return 0
+    try:
+        tree = ET.parse(SRC)
+    except Exception as exc:
+        print(f"fix-budgie-labwc: cannot parse {SRC}: {exc}", file=sys.stderr)
+        return 0
+
+    root = tree.getroot()
+    keyboard = root.find("./keyboard")
+    if keyboard is not None:
+        removed = 0
+        for bind in list(keyboard.findall("keybind")):
+            if is_invalid(bind):
+                keyboard.remove(bind)
+                removed += 1
+        if removed:
+            print(f"fix-budgie-labwc: removed {removed} invalid labwc keybind(s)")
+
+    try:
+        os.makedirs(os.path.dirname(DST), exist_ok=True)
+        tree.write(DST, encoding="UTF-8", xml_declaration=True)
+        print(f"fix-budgie-labwc: wrote {DST}")
+    except Exception as exc:
+        print(f"fix-budgie-labwc: cannot write {DST}: {exc}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

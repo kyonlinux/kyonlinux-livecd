@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+
+# Hide session entries that are only installed because they are dependencies
+# of the login manager or of the chosen desktop.
+#
+# $1 is the chosen desktop id from packagechooser@desktop (empty for
+# "No Desktop").
+#
+# Examples:
+#   Budgie 10.10 depends on labwc, so the labwc package installs a standalone
+#   "labwc" session next to the Budgie one. Hide it unless Labwc itself was
+#   chosen.
+#   plasmalogin depends on plasma-workspace, which installs Plasma (Wayland)
+#   and Plasma (X11) sessions. Hide those unless KDE was chosen.
+
+choice="${1:-}"
+
+if [ "$choice" != "KDE-Desktop" ]; then
+    # Arch's plasma-workspace uses plasma.desktop (Wayland). Older names and
+    # an X11 entry are removed too, so the login screen never shows Plasma
+    # for a non-KDE desktop.
+    rm -f /usr/share/wayland-sessions/plasma.desktop
+    rm -f /usr/share/wayland-sessions/plasmawayland.desktop
+    rm -f /usr/share/xsessions/plasma.desktop
+    rm -f /usr/share/xsessions/plasmax11.desktop
+fi
+
+if [ "$choice" != "Labwc (Wayland)" ]; then
+    rm -f /usr/share/wayland-sessions/labwc.desktop
+    rm -f /usr/share/xsessions/labwc.desktop
+fi
+
+exit 0

@@ -99,6 +99,9 @@ build_cmdline() {
     local crypt_name luks_dev luks_uuid
     root_src=$(awk '$2 == "/" { print $1; exit }' /etc/fstab 2>/dev/null)
     root_opts=$(awk '$2 == "/" { print $4; exit }' /etc/fstab 2>/dev/null)
+    if [ -z "$root_src" ]; then
+        fail "no / entry in /etc/fstab; cannot build the kernel command line"
+    fi
     case "$root_src" in
         UUID=*|PARTUUID=*|/dev/mapper/*)
             cmd="root=${root_src}"
@@ -169,9 +172,10 @@ resolve_disk() {
             return 1
             ;;
         UUID=*|PARTUUID=*)
+            local key="${root_src%%=*}"
             d=$(blkid -t "$root_src" -o device 2>/dev/null | head -1)
             if [ -z "$d" ]; then
-                d=$(lsblk -l -o NAME,UUID 2>/dev/null | awk -v u="${root_src#*=}" '$2 == u { print "/dev/" $1; exit }')
+                d=$(lsblk -l -o NAME,"$key" 2>/dev/null | awk -v u="${root_src#*=}" '$2 == u { print "/dev/" $1; exit }')
             fi
             [ -n "$d" ] && { disk_of "$d"; return 0; }
             return 1
@@ -296,7 +300,9 @@ kernel_names() {
     done
 }
 
-CMD="$(build_cmdline)"
+if ! CMD="$(build_cmdline)"; then
+    fail "could not build the kernel command line (missing root device in /etc/fstab?)"
+fi
 log "install-bootloader: cmdline=${CMD}"
 
 # ---------------------------------------------------------------------------
@@ -550,7 +556,7 @@ nvram_cleanup() {
             Boot*) ;;
             *) continue ;;
         esac
-        if printf '%s' "$line" | grep -qiE 'kyonlinux|Kyon Linux|Linux Boot Manager'; then
+        if printf '%s' "$line" | grep -qiE 'kyonlinux|Kyon Linux'; then
             num=$(printf '%s' "$line" | grep -oE '^Boot[0-9A-Fa-f]{4}' | sed 's/^Boot//')
             if [ -n "$num" ]; then
                 efibootmgr -B -b "$num" >/dev/null 2>&1 && log "removed stale NVRAM entry Boot${num}"

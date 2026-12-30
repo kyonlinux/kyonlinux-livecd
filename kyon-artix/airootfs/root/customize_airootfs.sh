@@ -5,7 +5,16 @@ set -e -u
 # This version is adapted for Artix Linux with dinit init system.
 
 pacman-key --init
-pacman-key --populate archlinux artix
+# Populate one keyring at a time. `pacman-key --populate` aborts on the first
+# missing keyring, which would silently skip the cachyos/endeavouros keys the
+# installer transactions need.
+for keyring in archlinux artix endeavouros cachyos chaotic; do
+    if [ -f "/usr/share/pacman/keyrings/${keyring}.gpg" ]; then
+        pacman-key --populate "$keyring" || true
+    else
+        echo "WARNING: ${keyring} keyring is not installed; skipping" >&2
+    fi
+done
 
 # ── Enable dinit services for the live ISO ────────────────────────────────
 # The -dinit packages (bluez-dinit, cups-dinit, etc.) install their service
@@ -48,6 +57,25 @@ for m in shellprocess partition unpackfs users umount packages welcome summary i
     exit 1
   }
 done
+
+# initcpiocfg still appends crc32c-intel for btrfs targets. That module was
+# removed from the kernel (crc32c is built in now), so mkinitcpio -P exits 1
+# with "module not found: 'crc32c_intel'" at the initramfs step and Calamares
+# aborts an install whose image was actually built. Neutralize the append;
+# keep this a hard failure if the package source changes shape so we notice.
+initcpiocfg_py=/usr/lib/calamares/modules/initcpiocfg/main.py
+[ -f "$initcpiocfg_py" ] || {
+  echo "FATAL: $initcpiocfg_py is missing" >&2
+  exit 1
+}
+if grep -q 'modules\.append("crc32c-intel"' "$initcpiocfg_py"; then
+    sed -i -E 's|^([[:space:]]*)modules\.append\("crc32c-intel" if cpuinfo\(\)\.is_intel else "crc32c"\)|\1pass  # crc32c is builtin in current kernels|' "$initcpiocfg_py"
+    if grep -q 'modules\.append("crc32c-intel"' "$initcpiocfg_py"; then
+        echo "FATAL: could not neutralize the crc32c-intel append in $initcpiocfg_py" >&2
+        exit 1
+    fi
+    echo "Patched initcpiocfg: crc32c module append removed"
+fi
 
 # Replace the stock /etc/calamares configs with the Kyon ones.
 rm -rf /etc/calamares

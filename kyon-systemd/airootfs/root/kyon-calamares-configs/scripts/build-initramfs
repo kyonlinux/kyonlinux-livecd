@@ -1,16 +1,118 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Ensure the installed kernel actually reached /boot before building the
-# initramfs: when the target already contains the same linux package (copied
-# in by unpackfs), pacman's --needed skips the transaction and the
-# 90-mkinitcpio-install hook never copies vmlinuz-linux into place.
-if [ ! -f /boot/vmlinuz-linux ]; then
-    k="$(ls -d /usr/lib/modules/*/ 2>/dev/null | sort | tail -n 1 || true)"
-    if [ -n "$k" ] && [ -f "${k}vmlinuz" ]; then
-        install -Dm644 "${k}vmlinuz" /boot/vmlinuz-linux
+# Build the initramfs for every installed kernel.
+#
+# This runs inside the Calamares target chroot, after the packages phase and
+# after shellprocess@reset_mk_hook removed the temporarily disabled pacman
+# hook. Full mkinitcpio output goes to /var/log/kyon-initramfs.log; on failure
+# the tail is printed so the Calamares error dialog is useful.
+
+LOG=/var/log/kyon-initramfs.log
+: > "$LOG"
+
+log()  { printf '%s\n' "$*" | tee -a "$LOG"; }
+fail() { printf 'ERROR: %s\n' "$*" | tee -a "$LOG" >&2; exit 1; }
+
+# ---------------------------------------------------------------------------
+# 1. Kernel images and mkinitcpio presets for every kernel in the target.
+#
+# unpackfs copies the live kernel, so when pacman upgrades `linux` the module
+# tree is new but /boot may still hold the live kernel. The staged alpm hook
+# normally copies the new vmlinuz; this is the safety net when the transaction
+# was skipped (--needed, same version) or an extra kernel came from a group.
+# ---------------------------------------------------------------------------
+shopt -s nullglob
+pkgbase_files=(/usr/lib/modules/*/pkgbase)
+(( ${#pkgbase_files[@]} )) || fail "no kernels found in /usr/lib/modules"
+mkdir -p /etc/mkinitcpio.d
+
+for pkgbase_file in "${pkgbase_files[@]}"; do
+    pkgbase="$(<"$pkgbase_file")"
+    [[ -n "$pkgbase" ]] || continue
+
+    moddir="${pkgbase_file%/pkgbase}"
+    if [[ ! -f "/boot/vmlinuz-$pkgbase" && -f "$moddir/vmlinuz" ]]; then
+        log "Installing missing kernel image for '$pkgbase' into /boot"
+        install -Dm644 "$moddir/vmlinuz" "/boot/vmlinuz-$pkgbase"
+    fi
+
+    preset="/etc/mkinitcpio.d/$pkgbase.preset"
+    if [[ ! -e "$preset" ]]; then
+        log "Creating missing mkinitcpio preset for '$pkgbase'"
+        [[ -f /usr/share/mkinitcpio/hook.preset ]] || \
+            fail "cannot create preset for '$pkgbase': /usr/share/mkinitcpio/hook.preset is missing"
+        sed "s|%PKGBASE%|$pkgbase|g" /usr/share/mkinitcpio/hook.preset > "$preset"
+    fi
+done
+
+# ---------------------------------------------------------------------------
+# 2. Make sure /boot is really where fstab says it is. Writing the initramfs
+# into an unmounted mount point leaves an unbootable system even though the
+# build itself "succeeds".
+# ---------------------------------------------------------------------------
+if awk '$2 == "/boot" { found = 1 } END { exit !found }' /etc/fstab 2>/dev/null; then
+    mountpoint -q /boot || \
+        fail "/etc/fstab has a separate /boot entry, but it is not mounted in the target. Refusing to write the initramfs to the wrong filesystem."
+fi
+
+# ---------------------------------------------------------------------------
+# 3. crc32c is built into current kernels and crc32c-intel no longer exists.
+# Calamares' initcpiocfg still adds it for btrfs targets, which makes
+# mkinitcpio return 1 ("module not found: 'crc32c_intel'") even though the
+# image is usable. New ISOs patch the module itself; this keeps installs from
+# older ISOs working and protects against Calamares changes.
+# ---------------------------------------------------------------------------
+CONF=/etc/mkinitcpio.conf
+if [[ -f "$CONF" ]] && grep -qE '^MODULES=.*crc32c' "$CONF"; then
+    log "Removing builtin crc32c/crc32c-intel from MODULES in $CONF"
+    sed -i -E '/^MODULES=\(/ {
+        s/(\(|[[:space:]])crc32c(-intel)?([[:space:]]|\))/\1\3/g
+        s/\([[:space:]]+/\(/
+        s/[[:space:]]+\)/\)/
+        s/[[:space:]]+/ /g
+    }' "$CONF"
+    if grep -qE '^MODULES=.*crc32c' "$CONF"; then
+        fail "could not remove the builtin crc32c module from MODULES in $CONF"
     fi
 fi
 
-# Use the real binary explicitly.
-/usr/bin/mkinitcpio -P
+# ---------------------------------------------------------------------------
+# 4. Free space check (the fallback image can be a few hundred MiB).
+# ---------------------------------------------------------------------------
+if mountpoint -q /boot; then
+    space_target=/boot
+else
+    space_target=/
+fi
+avail_kib="$(df -Pk "$space_target" | awk 'NR == 2 { print $4 }')"
+if [[ -n "${avail_kib:-}" ]]; then
+    log "Free space for the initramfs on $space_target: $((avail_kib / 1024)) MiB"
+    (( avail_kib >= 65536 )) || \
+        fail "less than 64 MiB free on $space_target; not enough room to write the initramfs"
+fi
+
+# ---------------------------------------------------------------------------
+# 5. Build. Output stays in the log so a failure can show a compact tail
+# instead of thousands of lines (and so success does not flood the dialog).
+# ---------------------------------------------------------------------------
+log "Running mkinitcpio -P ..."
+set +e
+/usr/bin/mkinitcpio -P >>"$LOG" 2>&1
+rc=$?
+set -e
+
+if (( rc != 0 )); then
+    echo "mkinitcpio -P failed with exit code $rc. Last lines of $LOG:"
+    tail -n 40 "$LOG"
+    echo "Full log: $LOG"
+    exit "$rc"
+fi
+
+images=(/boot/initramfs-*.img)
+(( ${#images[@]} )) || fail "mkinitcpio reported success, but no initramfs image was created in /boot"
+
+log "Initramfs built:"
+for image in "${images[@]}"; do
+    log "  $image ($(du -h "$image" | cut -f1))"
+done

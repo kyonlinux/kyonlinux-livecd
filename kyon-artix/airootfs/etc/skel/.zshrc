@@ -104,7 +104,8 @@ source $ZSH/oh-my-zsh.sh
 # alias ohmyzsh="mate ~/.oh-my-zsh"
 
 eval "$(starship init zsh)"
-export PATH="$PATH:~/.local/bin"
+PROMPT='%(?..3: )%F{cyan}%n@%m%f %F{green}%~%f $ '
+export PATH="$PATH:/home/$USER/.local/bin"
 fastfetch
 alias reifetch="fastfetch"
 alias pac="doas pacman"

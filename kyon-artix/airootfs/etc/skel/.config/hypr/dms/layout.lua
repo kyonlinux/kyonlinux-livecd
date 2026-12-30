@@ -2,15 +2,21 @@
 
 hl.config({
 	general = {
-		gaps_in = 1,
-		gaps_out = 1,
-		border_size = 0,
-		resize_on_border = true,
+		gaps_in = 4,
+		gaps_out = 4,
+		border_size = 2,
+		resize_on_border = false,
 	},
 	decoration = {
-		rounding = 12,
+		rounding = 16,
+		blur = {
+			passes = 2,
+		},
 	},
 })
+
+-- Hand-written or migrated hyprland.lua often lacks this; tweened island lifts misplace the drag pointer.
+hl.layer_rule({ match = { namespace = "^dms:dankisland$" }, no_anim = true })
 
 hl.layer_rule({
 	match = { namespace = "^dms:bar$" },

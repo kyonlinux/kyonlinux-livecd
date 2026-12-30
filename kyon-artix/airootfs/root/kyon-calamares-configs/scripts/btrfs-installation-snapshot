@@ -1,17 +1,31 @@
 #!/bin/bash
 
-# Only proceed if cachyos-snapper-support is installed (present on all btrfs installs)
-if ! pacman -Qs cachyos-snapper-support > /dev/null 2>&1; then
+# Only proceed if cachyos-snapper-support is installed (present on all btrfs
+# installs). This step is a nice-to-have restore point, never fatal.
+if ! pacman -Qs cachyos-snapper-support >/dev/null 2>&1; then
+    exit 0
+fi
+
+if ! command -v snapper >/dev/null 2>&1; then
+    echo "WARNING: cachyos-snapper-support is installed but snapper is missing; skipping install snapshot" >&2
     exit 0
 fi
 
 # Create installation snapshot — snapper defaults to no cleanup algorithm,
-# so this snapshot will never be automatically deleted. Used as a restore point.
-# --print-number outputs the snapshot ID so we can save it for later use
-# by restore tooling (e.g. snapper rollback).
-SNAP_ID=$(snapper --no-dbus -c root create --print-number \
-    --description "Fresh Kyon Linux Installation" \
-    --userdata "important=yes")
+# so this snapshot will never be automatically deleted. Used as a restore
+# point. --print-number outputs the snapshot ID so we can save it for later
+# use by restore tooling (e.g. snapper rollback).
+if ! SNAP_ID=$(snapper --no-dbus -c root create --print-number \
+        --description "Fresh Kyon Linux Installation" \
+        --userdata "important=yes"); then
+    echo "WARNING: could not create the installation snapshot; continuing without it" >&2
+    exit 0
+fi
+
+if [ -z "$SNAP_ID" ]; then
+    echo "WARNING: snapper returned an empty snapshot ID; not writing a marker" >&2
+    exit 0
+fi
 
 mkdir -p /etc/kyonlinux
-echo "$SNAP_ID" > /etc/kyonlinux/installation-snapshot
+printf '%s\n' "$SNAP_ID" > /etc/kyonlinux/installation-snapshot

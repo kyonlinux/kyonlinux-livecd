@@ -25,7 +25,18 @@ set -e -u
 # files (EOS settings_*.conf, module configs and scripts). The Kyon configs
 # must therefore be copied LAST, which the block at the bottom does.
 pacman-key --init
-pacman-key --populate archlinux endeavouros cachyos chaotic 2>/dev/null || true
+# Populate one keyring at a time. `pacman-key --populate` aborts on the first
+# missing keyring, so `... endeavouros cachyos ...` silently skipped cachyos
+# when endeavouros-keyring was absent. That made pacman reject the cachyos DB
+# at the cached-calamares transaction ("database 'cachyos' is not valid
+# (invalid or corrupted database (PGP signature))").
+for keyring in archlinux endeavouros cachyos chaotic; do
+    if [ -f "/usr/share/pacman/keyrings/${keyring}.gpg" ]; then
+        pacman-key --populate "$keyring" || true
+    else
+        echo "WARNING: ${keyring} keyring is not installed; skipping" >&2
+    fi
+done
 
 # Prefer the EOS full-module Calamares build when its package is still cached
 # locally. The release/nyarch installs do not provide the packagechooser or
@@ -54,6 +65,25 @@ for m in shellprocess packagechooser netinstall partition unpackfs users umount 
     exit 1
   }
 done
+
+# initcpiocfg still appends crc32c-intel for btrfs targets. That module was
+# removed from the kernel (crc32c is built in now), so mkinitcpio -P exits 1
+# with "module not found: 'crc32c_intel'" at the initramfs step and Calamares
+# aborts an install whose image was actually built. Neutralize the append;
+# keep this a hard failure if the package source changes shape so we notice.
+initcpiocfg_py=/usr/lib/calamares/modules/initcpiocfg/main.py
+[ -f "$initcpiocfg_py" ] || {
+  echo "FATAL: $initcpiocfg_py is missing" >&2
+  exit 1
+}
+if grep -q 'modules\.append("crc32c-intel"' "$initcpiocfg_py"; then
+    sed -i -E 's|^([[:space:]]*)modules\.append\("crc32c-intel" if cpuinfo\(\)\.is_intel else "crc32c"\)|\1pass  # crc32c is builtin in current kernels|' "$initcpiocfg_py"
+    if grep -q 'modules\.append("crc32c-intel"' "$initcpiocfg_py"; then
+        echo "FATAL: could not neutralize the crc32c-intel append in $initcpiocfg_py" >&2
+        exit 1
+    fi
+    echo "Patched initcpiocfg: crc32c module append removed"
+fi
 
 # Replace the stock /etc/calamares configs (from the calamares package) with
 # the Kyon Linux ones. This must run AFTER the full-module install so the

@@ -12,18 +12,19 @@
 #   ADD packages, nothing removes the leak.
 #
 #   This step drops the leaked KDE/Plasma stack for non-KDE desktops and
-#   enables SDDM (which all desktops now use). The choice is detected from
-#   what the packages step actually installed, so no global-storage access is
-#   needed. Everything is non-fatal: a failure to remove a package must never
-#   abort the whole install.
+#   enables the Plasma Login Manager (plasmalogin; SDDM fallback) which all
+#   desktops now use. The choice is detected from what the packages step
+#   actually installed, so no global-storage access is needed. Everything is
+#   non-fatal: a failure to remove a package must never abort the whole
+#   install.
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 # Packages that ship on the live ISO for the autologin Plasma session but are
 # NOT wanted by non-KDE desktops. konsole / dolphin / discover stay: they are
 # in the base install list in packages.conf and are installed for every
 # desktop on purpose.
-# NOTE: sddm is intentionally NOT listed here. All desktops now use SDDM,
-# so removing it would break the display manager for every non-KDE desktop.
+# NOTE: sddm is intentionally NOT listed here. The display manager is handled
+# separately so the No Desktop branch can still drop it.
 live_kde_pkgs="plasma-desktop sddm-kcm kscreen powerdevil plasma-nm plasma-pa kde-gtk-config spectacle ark"
 
 # The live ISO ships SDDM enabled (for the root autologin). Those symlinks
@@ -32,6 +33,19 @@ live_kde_pkgs="plasma-desktop sddm-kcm kscreen powerdevil plasma-nm plasma-pa kd
 rm -f /etc/systemd/system/display-manager.service
 rm -f /etc/systemd/system/graphical.target.wants/sddm.service
 rm -f /etc/systemd/system/multi-user.target.wants/sddm.service
+
+# COSMIC pulls greetd/cosmic-greeter as a dependency; Kyon uses the Plasma
+# Login Manager for every desktop, so make sure greetd is not enabled.
+systemctl disable greetd.service >/dev/null 2>&1 || true
+
+# Enable the Plasma Login Manager when it is installed (Kyon's default DM for
+# every desktop), falling back to SDDM for older/partial installs.
+enable_display_manager() {
+    if pacman -Q plasma-login-manager >/dev/null 2>&1; then
+        systemctl enable plasmalogin >/dev/null 2>&1 && return 0
+    fi
+    systemctl enable sddm >/dev/null 2>&1 || true
+}
 
 # Remove a set of packages, only the ones actually installed, never failing
 # the install if pacman complains.
@@ -49,16 +63,22 @@ remove_pkgs() {
 # groups are the only source of these packages; the live leak provides only
 # plasma/sddm, which never triggers these branches by itself.
 #
-# All desktops now use SDDM. Detection order: bluedevil (KDE) > any other
+# All desktops use the Plasma Login Manager (plasmalogin) with an SDDM
+# fallback, except "No Desktop". Detection order: bluedevil (KDE) > any other
 # desktop (non-KDE) > else (No Desktop).
+#
+# NOTE: plasma-desktop is installed by the base packages.conf for every
+# install, so it cannot be used as a desktop marker here. bluedevil is only
+# installed by the KDE group.
 if pacman -Q bluedevil >/dev/null 2>&1; then
-    # KDE -> keep Plasma, re-enable sddm (the leaked symlinks were removed
-    # above, so it needs to be enabled again).
-    systemctl enable sddm >/dev/null 2>&1 || true
-elif pacman -Q plasma-desktop >/dev/null 2>&1 || pacman -Q gnome-shell >/dev/null 2>&1 || pacman -Q hyprland >/dev/null 2>&1 || pacman -Q niri >/dev/null 2>&1 || pacman -Q xfce4 >/dev/null 2>&1 || pacman -Q cinnamon >/dev/null 2>&1 || pacman -Q mate >/dev/null 2>&1 || pacman -Q budgie-desktop >/dev/null 2>&1 || pacman -Q i3-wm >/dev/null 2>&1 || pacman -Q lxqt-session >/dev/null 2>&1 || pacman -Q lxsession >/dev/null 2>&1; then
-    # Non-KDE desktop -> drop the leaked Plasma stack but keep SDDM.
+    # KDE -> keep Plasma, re-enable the login manager (the leaked symlinks
+    # were removed above, so it needs to be enabled again).
+    enable_display_manager
+elif pacman -Q gnome-shell >/dev/null 2>&1 || pacman -Q hyprland >/dev/null 2>&1 || pacman -Q niri >/dev/null 2>&1 || pacman -Q xfce4-session >/dev/null 2>&1 || pacman -Q cinnamon >/dev/null 2>&1 || pacman -Q mate-session-manager >/dev/null 2>&1 || pacman -Q budgie-desktop >/dev/null 2>&1 || pacman -Q i3-wm >/dev/null 2>&1 || pacman -Q lxqt-session >/dev/null 2>&1 || pacman -Q lxsession >/dev/null 2>&1 || pacman -Q cosmic-session >/dev/null 2>&1 || pacman -Q sway >/dev/null 2>&1 || pacman -Q wayfire >/dev/null 2>&1 || pacman -Q labwc >/dev/null 2>&1; then
+    # Non-KDE desktop -> drop the leaked Plasma stack but keep the login
+    # manager.
     remove_pkgs $live_kde_pkgs
-    systemctl enable sddm >/dev/null 2>&1 || true
+    enable_display_manager
     # Kyon GNOME ricing: kyon wallpaper, dark color scheme and desktop icons
     # (DING). Applied per-user with a throwaway session bus; every step is
     # non-fatal so a missing binary never fails the install. The username is
@@ -73,9 +93,29 @@ elif pacman -Q plasma-desktop >/dev/null 2>&1 || pacman -Q gnome-shell >/dev/nul
         fi
     fi
 else
-    # "No Desktop" was chosen: drop the leaked Plasma + SDDM so the system
-    # really boots into text mode as the chooser promises.
-    remove_pkgs $live_kde_pkgs sddm
+    # "No Desktop" was chosen: drop the leaked Plasma + SDDM + the login
+    # manager so the system really boots into text mode as the chooser
+    # promises.
+    remove_pkgs $live_kde_pkgs sddm plasma-login-manager
+
+    # Package removal is best-effort (pacman -Rns may fail on a dependency);
+    # even if plasma-login-manager survived, make sure it is NOT enabled and
+    # no display-manager alias points at it. The services-systemd step runs
+    # later and only sets the default target, it never enables a DM.
+    systemctl disable plasmalogin.service sddm.service >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/display-manager.service
+    rm -f /etc/systemd/system/graphical.target.wants/plasmalogin.service
+    rm -f /etc/systemd/system/graphical.target.wants/sddm.service
+    rm -f /etc/systemd/system/multi-user.target.wants/plasmalogin.service
+    rm -f /etc/systemd/system/multi-user.target.wants/sddm.service
+fi
+
+# Budgie 10.10.2's labwc template is invalid with labwc 0.20 (empty
+# <action name="" command="" /> entries produce "Invalid argument for action
+# INVALID: 'command'" on login). Write a cleaned distro-specific template;
+# Budgie's bridge prefers /usr/share/budgie-desktop/labwc/distro-rc.xml.
+if pacman -Q budgie-desktop >/dev/null 2>&1; then
+    python3 /etc/calamares/scripts/fix-budgie-labwc >/dev/null 2>&1 || true
 fi
 
 exit 0
